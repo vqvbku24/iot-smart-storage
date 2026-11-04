@@ -1,0 +1,51 @@
+#include <Arduino.h>
+#include <WiFi.h>
+
+#include "config.h"
+#include "espnow_rx.h"
+#include "ota_service.h"
+#include "relay_ctrl.h"
+#include "web_server.h"
+#include "wifi_manager.h"
+
+// Central Node (YoloUNO, ESP32-S3): receive ESP-NOW packets, serve the local
+// web UI/API, drive the relays and (later) handle OTA from CoreIOT.
+
+static void print_identity() {
+  uint8_t mac[6];
+  WiFi.macAddress(mac);
+  Serial.printf("[central] MAC=%02X:%02X:%02X:%02X:%02X:%02X\n",
+                mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  // The sensor node must use this channel + MAC in its config.h.
+  Serial.printf("[central] WiFi channel=%d\n", static_cast<int>(WiFi.channel()));
+  Serial.println("[central] -> set ESPNOW_CHANNEL and CENTRAL_MAC in sensor_node/include/config.h");
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.println();
+  Serial.println("[central] booting");
+
+  relay_init();
+  wifi_connect();
+  print_identity();
+
+  if (!espnow_rx_init()) {
+    Serial.println("[central] ERROR: espnow_rx_init failed");
+  }
+  web_server_begin();
+  ota_begin();
+
+  Serial.printf("[central] ready, fw_version=%s\n", ota_fw_version());
+}
+
+void loop() {
+  wifi_ensure_connected();
+  web_server_handle();
+  relay_tick();
+  ota_loop();
+
+  // TODO(A): log ESP-NOW packet loss (seq gaps) periodically.
+  delay(2);
+}

@@ -1,0 +1,12 @@
+requests
+paho-mqtt>=2.0
+streamlit
+scikit-learn
+pandas
+numpy
+joblib
+python-dotenv
+PyYAML
+google-genai        # VERIFY: SDK Gemini hiện hành, không dùng gói google-generativeai đã cũ
+flask               # chỉ cho tools/mock_yolo.py
+pytest

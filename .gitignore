@@ -1,0 +1,36 @@
+# Secrets and local configuration
+.env
+firmware/**/include/config.h
+
+# PlatformIO build output
+firmware/**/.pio/
+.pio/
+
+# Editors
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Gateway runtime data / trained models
+gateway/data/*
+gateway/models/*
+!gateway/data/.gitkeep
+!gateway/models/.gitkeep
+*.db
+*.db-journal
+*.sqlite
+
+# Streamlit
+.streamlit/secrets.toml
+
+# OS
+.DS_Store
+Thumbs.db

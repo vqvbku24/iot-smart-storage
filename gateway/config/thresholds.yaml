@@ -1,0 +1,24 @@
+# Ngưỡng ban đầu theo mục 5.5 của kế hoạch. Hiệu chỉnh sau khi đo thực tế.
+#
+# QUAN TRỌNG: Gateway KHÔNG dùng file này để tự điều khiển relay.
+# Logic tự động nằm ở RuleChain trên CoreIOT (T12) để tránh hai nơi cùng
+# điều khiển một relay. File này chỉ dùng để hiển thị/đối chiếu trên UI và
+# trong báo cáo.
+
+soil_moisture:
+  # Bật bơm khi độ ẩm đất < 40 % (và bơm đang tắt).
+  pump_on_below: 40
+  # Tắt bơm khi độ ẩm đất >= 55 % (và bơm đang bật).
+  pump_off_above: 55
+
+temperature:
+  # Bật quạt khi nhiệt độ > 32 °C (và quạt đang tắt).
+  fan_on_above: 32
+  # Tắt quạt khi nhiệt độ <= 30 °C (và quạt đang bật).
+  fan_off_below: 30
+  # Ngưỡng cảnh báo nguy hiểm (T13).
+  alert_above: 38
+
+anomaly:
+  # Cảnh báo khi AI kết luận bất thường.
+  alert_when_true: true
