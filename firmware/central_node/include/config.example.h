@@ -19,6 +19,8 @@
 // tránh trường hợp firmware chạy nhưng relay không bao giờ đóng.
 #define PIN_RELAY_FAN (-1)
 #define PIN_RELAY_PUMP (-1)
+// Set true only after board pinout, polarity, boot/reset OFF and dummy load checks.
+#define RELAY_PINS_CONFIRMED false
 // HIGH nếu module relay active-high, LOW nếu active-low.
 #define RELAY_ACTIVE_LEVEL HIGH
 
@@ -27,6 +29,10 @@
 
 // Central node considers the sensor node offline after this long without a packet.
 #define NODE_OFFLINE_MS 10000UL
+
+// Optional RX sender allowlist after reading the Sensor Node STA MAC.
+#define SENSOR_MAC_CONFIRMED false
+#define SENSOR_MAC {0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
 
 // ---------- Firmware / OTA (T14) ----------
 #define FW_VERSION "1.0.0"

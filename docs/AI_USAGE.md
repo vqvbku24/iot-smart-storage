@@ -11,6 +11,7 @@ Ghi ngay khi dùng, không để cuối kỳ. Mục đích: minh bạch mức đ
 | Ngày | Người | Công cụ AI | Dùng cho phần nào | Mức độ | Đã tự kiểm tra? |
 |---|---|---|---|---|---|
 | 2026-11-04 | Cả nhóm | OpenCode agent (AI) | Toàn bộ skeleton ban đầu: firmware, gateway, tools, docs | Viết hộ (khung code + hướng dẫn) | Có: build 2 firmware, 31 pytest, mock API + Streamlit; **chưa nạp/chạy trên phần cứng thật** |
+| 2026-11-09 | A | Antigravity | Sửa firmware Sensor/Central, validation, ESP-NOW, HTTP/relay/WiFi, OTA preflight và tài liệu A | Viết hộ; cần A/nhóm review code | Host helper pass, Gateway YoloClient 5 pass; Windows PlatformIO build 2/2 pass sau sửa compile; board/server chưa xác minh |
 | | | | | | |
 | | | | | | |
 

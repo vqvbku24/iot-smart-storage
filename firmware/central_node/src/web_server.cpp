@@ -11,6 +11,7 @@
 #include "ota_service.h"
 #include "relay_ctrl.h"
 #include "wifi_manager.h"
+#include "gh_validation.h"
 
 static WebServer server(80);
 
@@ -73,6 +74,9 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   const fields = ['temperature','humidity','soil_moisture','seq','node_age_s','wifi_rssi','uptime_s'];
   const apiKeyInput = document.getElementById('apiKey');
   apiKeyInput.value = localStorage.getItem('gh_api_key') || '';
+  let refreshing = false;
+  let lastFresh = 0;
+  function show(value) { return value === null || value === undefined ? '--' : value; }
 
   function saveKey() {
     localStorage.setItem('gh_api_key', apiKeyInput.value);
@@ -80,12 +84,20 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   }
 
   async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
     try {
-      const res = await fetch('/api/state', { cache: 'no-store' });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      let res;
+      try { res = await fetch('/api/state', { cache: 'no-store', signal: controller.signal }); }
+      finally { clearTimeout(timer); }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const s = await res.json();
+      lastFresh = Date.now();
       for (const f of fields) {
         const el = document.getElementById(f);
-        if (el) el.textContent = s[f];
+        if (el) el.textContent = show(s[f]);
       }
       document.getElementById('fw_version').textContent = s.fw_version;
       document.getElementById('fan').textContent = s.fan ? 'ON' : 'OFF';
@@ -93,6 +105,10 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
       document.getElementById('node_online').textContent = s.node_online ? 'ONLINE' : 'OFFLINE';
     } catch (e) {
       console.error(e);
+      document.getElementById('node_online').textContent = 'HTTP ERROR';
+      for (const f of ['temperature','humidity','soil_moisture']) document.getElementById(f).textContent = '--';
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -112,7 +128,10 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   }
 
   refresh();
-  setInterval(refresh, 2000);
+  setInterval(() => {
+    if (Date.now() - lastFresh > 5000) document.getElementById('node_online').textContent = 'STALE';
+    refresh();
+  }, 2000);
 </script>
 </body>
 </html>
@@ -123,14 +142,14 @@ static void handle_state() {
   GhSensorPacket pkt;
   uint32_t age_ms = 0;
   bool have = espnow_rx_get(pkt, age_ms);
-  bool online = node_online();
+  bool online = have && age_ms < NODE_OFFLINE_MS;
 
   JsonDocument doc;
   // Contract decision (docs/DECISIONS.md): while the sensor node is offline,
   // measurement fields are JSON null - never 0 - so RuleChain/AI cannot act on
   // fake "dry soil" or "0 degC" values.
   bool dht_ok = have && (pkt.status & GH_STATUS_DHT_OK) &&
-                !std::isnan(pkt.temperature) && !std::isnan(pkt.humidity);
+                gh_dht_valid(pkt.temperature, pkt.humidity);
   if (online && dht_ok) {
     doc["temperature"] = pkt.temperature;
     doc["humidity"] = pkt.humidity;
@@ -139,7 +158,8 @@ static void handle_state() {
     doc["humidity"] = nullptr;
   }
 
-  if (online && have && (pkt.status & GH_STATUS_SOIL_OK)) {
+  if (online && have && (pkt.status & GH_STATUS_SOIL_OK) &&
+      gh_soil_valid(pkt.soil_raw, pkt.soil_pct)) {
     doc["soil_moisture"] = pkt.soil_pct;
   } else {
     doc["soil_moisture"] = nullptr;
@@ -156,6 +176,7 @@ static void handle_state() {
 
   String out;
   serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", out);
 }
 
@@ -168,9 +189,13 @@ static void handle_cmd() {
     return;
   }
 
+  if (server.arg("plain").length() > 256) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad_json\"}");
+    return;
+  }
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, server.arg("plain"));
-  if (err) {
+  if (err || !doc.is<JsonObject>()) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad_json\"}");
     return;
   }
@@ -222,6 +247,8 @@ static void handle_not_found() {
 }
 
 void web_server_begin() {
+  const char* headers[] = {"X-API-Key"};
+  server.collectHeaders(headers, 1);
   server.on("/", HTTP_GET, handle_root);
   server.on("/api/state", HTTP_GET, handle_state);
   server.on("/api/cmd", HTTP_POST, handle_cmd);

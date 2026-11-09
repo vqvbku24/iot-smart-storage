@@ -18,3 +18,6 @@ uint16_t soil_read_raw();
 // Map a raw ADC value to a 0..100 moisture percentage.
 // Linear interpolation between SOIL_RAW_DRY and SOIL_RAW_WET, clamped to 0..100.
 uint8_t soil_to_pct(uint16_t raw);
+
+// False until calibration is explicitly confirmed with two usable endpoints.
+bool soil_calibrated();

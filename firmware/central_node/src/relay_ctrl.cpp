@@ -1,8 +1,13 @@
 #include "relay_ctrl.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 
 #include "config.h"
+
+#ifndef RELAY_PINS_CONFIRMED
+#define RELAY_PINS_CONFIRMED false
+#endif
 
 static bool s_fan_on = false;
 static bool s_pump_on = false;
@@ -16,20 +21,23 @@ static void write_pin(uint8_t pin, bool on) {
 void relay_init() {
   // Both pins must be verified and set in config.h. -1 means "not configured"
   // (see the safety note in config.example.h).
-  if (PIN_RELAY_FAN < 0 || PIN_RELAY_PUMP < 0) {
+  if (!RELAY_PINS_CONFIRMED || PIN_RELAY_FAN < 0 || PIN_RELAY_PUMP < 0 ||
+      PIN_RELAY_FAN == PIN_RELAY_PUMP ||
+      !GPIO_IS_VALID_OUTPUT_GPIO(PIN_RELAY_FAN) ||
+      !GPIO_IS_VALID_OUTPUT_GPIO(PIN_RELAY_PUMP) ||
+      PUMP_MAX_RUN_MS == 0 || PUMP_MAX_RUN_MS >= 0x80000000UL) {
     s_pins_ready = false;
     s_fan_on = false;
     s_pump_on = false;
-    Serial.println("[relay] ERROR: relay pins are not configured (-1).");
-    Serial.println("[relay] TODO(A): set PIN_RELAY_FAN/PUMP from the YoloUNO pinout, then reboot.");
+    Serial.println("[relay] ERROR: pins unconfirmed, invalid, duplicate or timeout invalid.");
     Serial.println("[relay] Relays are DISABLED until then.");
     return;
   }
 
-  pinMode(PIN_RELAY_FAN, OUTPUT);
-  pinMode(PIN_RELAY_PUMP, OUTPUT);
   write_pin(PIN_RELAY_FAN, false);
   write_pin(PIN_RELAY_PUMP, false);
+  pinMode(PIN_RELAY_FAN, OUTPUT);
+  pinMode(PIN_RELAY_PUMP, OUTPUT);
   s_fan_on = false;
   s_pump_on = false;
   s_pump_started_ms = 0;
@@ -38,6 +46,7 @@ void relay_init() {
 }
 
 bool relay_set(Device dev, bool on) {
+  if (dev != DEV_FAN && dev != DEV_PUMP) return false;
   if (!s_pins_ready) {
     Serial.printf("[relay] refused %s=%s: pins not configured\n",
                   dev == DEV_FAN ? "fan" : "pump", on ? "ON" : "OFF");
@@ -85,8 +94,8 @@ bool relay_get(Device dev) {
 }
 
 void relay_tick() {
-  // Safety mechanism required by the protocol: the pump never runs longer
-  // than PUMP_MAX_RUN_MS, even if the OFF command is lost.
+  // Software deadline is checked when the main loop runs. Physical OFF time
+  // under blocking WebServer/WiFi work still requires board measurement.
   if (s_pump_on && (millis() - s_pump_started_ms >= PUMP_MAX_RUN_MS)) {
     Serial.printf("[relay] pump safety timeout (%lu ms), forcing OFF\n",
                   static_cast<unsigned long>(PUMP_MAX_RUN_MS));
