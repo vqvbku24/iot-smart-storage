@@ -41,10 +41,26 @@ void setup() {
 }
 
 void loop() {
+  relay_tick();
+  espnow_rx_poll();
   wifi_ensure_connected();
   web_server_handle();
   relay_tick();
   ota_loop();
+
+  static uint32_t last_stats_ms = 0;
+  if (millis() - last_stats_ms >= 30000) {
+    last_stats_ms = millis();
+    const EspnowRxStats st = espnow_rx_stats();
+    Serial.printf("[espnow_rx] epoch=%lu seq_first=%lu seq_last=%lu accepted=%lu expected=%lu gap=%lu queue_drop=%lu envelope_drop=%lu duplicate=%lu late=%lu sanitized=%lu suspected_restart=%lu\n",
+                  (unsigned long)st.epoch, (unsigned long)st.first_seq,
+                  (unsigned long)st.last_seq, (unsigned long)st.accepted_unique,
+                  (unsigned long)(st.accepted_unique + st.observed_gap),
+                  (unsigned long)st.observed_gap, (unsigned long)st.queue_drop,
+                  (unsigned long)st.envelope_drop, (unsigned long)st.duplicate_drop,
+                  (unsigned long)st.late_drop, (unsigned long)st.sanitized,
+                  (unsigned long)st.suspected_restart);
+  }
 
   // TODO(A): log ESP-NOW packet loss (seq gaps) periodically.
   delay(2);

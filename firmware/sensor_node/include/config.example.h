@@ -21,6 +21,8 @@
 #define SOIL_RAW_DRY 3200  // TODO(A): VERIFY calibration
 // Raw ADC value in water / fully wet soil.
 #define SOIL_RAW_WET 1200  // TODO(A): VERIFY calibration
+// Keep false until both endpoints have been measured on the actual probe.
+#define SOIL_CALIBRATION_CONFIRMED false
 // Number of ADC samples averaged per reading.
 #define SOIL_SAMPLES 8
 
