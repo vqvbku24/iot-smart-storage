@@ -1,0 +1,277 @@
+{
+  "ruleChain": {
+    "name": "IoT_Storage",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": {
+      "description": ""
+    }
+  },
+  "metadata": {
+    "version": 15,
+    "firstNodeIndex": 9,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Rule Switches",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1794321347972
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "if (msgType !== 'POST_TELEMETRY_REQUEST') {\r\n    return ['skip'];\r\n}\r\n\r\nvar routes = [];\r\n\r\nvar isOnline = (msg.node_online === true || msg.node_online === 'true');\r\nvar hasSoil = msg.soil_moisture !== undefined && msg.pump_state !== undefined;\r\nvar hasTemp = msg.temperature !== undefined && msg.fan_state !== undefined;\r\n\r\nvar soil = hasSoil ? Number(msg.soil_moisture) : 0;\r\nvar temp = hasTemp ? Number(msg.temperature) : 0;\r\nvar pumpState = (msg.pump_state === true || msg.pump_state === 'true');\r\nvar fanState = (msg.fan_state === true || msg.fan_state === 'true');\r\n\r\n// Branch condition logic\r\nif (isOnline && hasSoil && !pumpState && soil < 40)  routes.push('R1');\r\nif (isOnline && hasSoil && pumpState  && soil >= 55) routes.push('R2');\r\nif (hasTemp && !fanState && temp > 32)               routes.push('R3');\r\nif (hasTemp && fanState  && temp <= 30)              routes.push('R4');\r\n\r\nif (routes.length === 0) {\r\n    return ['skip'];\r\n}\r\n\r\nreturn routes;",
+          "tbelScript": "if (msgType != 'POST_TELEMETRY_REQUEST') {\r\n    return ['skip'];\r\n}\r\n\r\nvar routes = [];\r\n\r\nvar online = msg.node_online != undefined && msg.node_online == true;\r\nvar hasSoil = msg.soil_moisture != undefined && msg.pump_state != undefined;\r\nvar hasTemp = msg.temperature != undefined && msg.fan_state != undefined;\r\n\r\nvar soil = hasSoil ? Number(msg.soil_moisture) : 0;\r\nvar temp = hasTemp ? Number(msg.temperature) : 0;\r\n\r\nif (online && hasSoil && msg.pump_state == false && soil < 40) {\r\n    routes.push('R1');\r\n}\r\nif (online && hasSoil && msg.pump_state == true && soil >= 55) {\r\n    routes.push('R2');\r\n}\r\nif (hasTemp && msg.fan_state == false && temp > 32) {\r\n    routes.push('R3');\r\n}\r\nif (hasTemp && msg.fan_state == true && temp <= 30) {\r\n    routes.push('R4');\r\n}\r\n\r\nif (routes.length == 0) {\r\n    return ['skip'];\r\n}\r\n\r\nreturn routes;"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 594,
+          "layoutY": 152
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "R1",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setPump', params: true}, metadata: metadata, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 857,
+          "layoutY": 50
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "R2",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setPump', params: false}, metadata: metadata, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 856,
+          "layoutY": 159
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "R3",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setFan', params: true}, metadata: metadata, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 856,
+          "layoutY": 282
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "R4",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setFan', params: false}, metadata: metadata, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 853,
+          "layoutY": 384
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Pump On",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1158,
+          "layoutY": 45
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Pump Off",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1153,
+          "layoutY": 155
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Fan On",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1150,
+          "layoutY": 280
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Fan Off",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1145,
+          "layoutY": 379
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Save",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1794320042305
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 297,
+          "layoutY": 149
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "R1"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 2,
+        "type": "R2"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 3,
+        "type": "R3"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 4,
+        "type": "R4"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 5,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 7,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 0,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
