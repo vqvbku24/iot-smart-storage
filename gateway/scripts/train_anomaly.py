@@ -32,11 +32,15 @@ DEFAULT_MODEL = GATEWAY_ROOT / "models" / "anomaly.joblib"
 def load_windows(csv_paths: list[Path]) -> np.ndarray:
     """Turn every CSV into a matrix of sliding-window feature rows."""
     samples: list[np.ndarray] = []
+    seen_sources: set[str] = set()
+
     for path in csv_paths:
         df = pd.read_csv(path)
         if df.empty:
             print(f"Skip empty file: {path}")
             continue
+        if "source" in df.columns:
+            seen_sources.update(df["source"].dropna().unique())
         rows = df.to_dict("records")
         window: deque[dict] = deque(maxlen=WINDOW_SIZE)
         for row in rows:
@@ -44,6 +48,10 @@ def load_windows(csv_paths: list[Path]) -> np.ndarray:
             if len(window) == WINDOW_SIZE:
                 samples.append(build_features(window))
         print(f"{path}: {len(rows)} rows -> {len(samples)} windows (cumulative)")
+
+    if "realtime" in seen_sources and "reference" in seen_sources:
+        print("WARNING: Dataset mixes 'realtime' and 'reference' data. It is strongly recommended to train separate models.")
+
     if not samples:
         raise SystemExit("No usable rows found. Run collect_data.py first.")
     return np.vstack(samples)
@@ -76,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         n_estimators=args.n_estimators,
         contamination=args.contamination,
         random_state=args.random_state,
-        n_jobs=-1,
+        n_jobs=1,
     )
     model.fit(features)
 

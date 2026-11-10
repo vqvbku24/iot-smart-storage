@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
 import paho.mqtt.client as mqtt
@@ -49,6 +50,7 @@ class CoreIotClient:
         self.keepalive = keepalive
         self._connected = False
         self._rpc_handler: RpcHandler | None = None
+        self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="coreiot-rpc")
 
         self._client = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
@@ -90,6 +92,7 @@ class CoreIotClient:
             self._client.disconnect()
         finally:
             self._client.loop_stop()
+            self._executor.shutdown(wait=False)
             self._connected = False
 
     # -------------------------------------------------------------- callbacks
@@ -128,8 +131,12 @@ class CoreIotClient:
             logger.warning("No RPC handler registered, ignoring %s", method)
             return
 
-        # TODO(B): dispatch to a worker/queue instead of blocking paho's network
-        # thread while the HTTP call to YoloUNO is in flight.
+        # Dispatch to worker thread to avoid blocking paho's network thread
+        self._executor.submit(self._dispatch_rpc, method, params, request_id)
+
+    def _dispatch_rpc(self, method: str, params: Any, request_id: str) -> None:
+        if self._rpc_handler is None:
+            return
         try:
             self._rpc_handler(method, params, request_id)
         except Exception as exc:  # noqa: BLE001

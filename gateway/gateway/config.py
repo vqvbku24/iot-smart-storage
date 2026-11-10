@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 GATEWAY_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ENV_FILE = GATEWAY_ROOT / ".env"
 DEFAULT_THRESHOLDS_FILE = GATEWAY_ROOT / "config" / "thresholds.yaml"
+DEFAULT_CROP_PROFILES_FILE = GATEWAY_ROOT / "config" / "crop_profiles.yaml"
 DEFAULT_DB_PATH = GATEWAY_ROOT / "data" / "gateway.db"
 DEFAULT_MODEL_PATH = GATEWAY_ROOT / "models" / "anomaly.joblib"
 
@@ -76,6 +77,22 @@ def load_thresholds(path: Path | None = None) -> dict[str, Any]:
     return data
 
 
+def load_crop_profiles(path: Path | None = None) -> dict[str, Any]:
+    """Read crop_profiles.yaml. Missing/invalid file returns an empty dict."""
+    profiles_path = Path(path) if path else DEFAULT_CROP_PROFILES_FILE
+    if not profiles_path.exists():
+        return {}
+    try:
+        with profiles_path.open("r", encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        logger.warning("Cannot read crop profiles file %s: %s", profiles_path, exc)
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return data.get("profiles", data)
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime configuration for the gateway process and the Streamlit UI."""
@@ -91,18 +108,18 @@ class Settings:
     db_path: Path = DEFAULT_DB_PATH
     anomaly_model_path: Path = DEFAULT_MODEL_PATH
     thresholds: dict[str, Any] = field(default_factory=dict)
+    data_source: str = "realtime"
+    crop_profile: str = "sau_rieng"
+    crop_profiles: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def load(
         cls,
         env_file: str | Path | None = None,
         thresholds_file: str | Path | None = None,
+        crop_profiles_file: str | Path | None = None,
     ) -> "Settings":
-        """Load .env (if present) and thresholds.yaml, then build the settings.
-
-        Existing environment variables win over values in .env, which makes it
-        easy to override settings for tests/demo.
-        """
+        """Load .env (if present), thresholds.yaml and crop_profiles.yaml."""
         env_path = Path(env_file) if env_file else DEFAULT_ENV_FILE
         if env_path.exists():
             load_dotenv(dotenv_path=env_path, override=False)
@@ -111,6 +128,9 @@ class Settings:
 
         thresholds = load_thresholds(
             Path(thresholds_file) if thresholds_file else DEFAULT_THRESHOLDS_FILE
+        )
+        crop_profiles = load_crop_profiles(
+            Path(crop_profiles_file) if crop_profiles_file else DEFAULT_CROP_PROFILES_FILE
         )
 
         return cls(
@@ -127,6 +147,9 @@ class Settings:
                 _env("ANOMALY_MODEL_PATH"), DEFAULT_MODEL_PATH
             ),
             thresholds=thresholds,
+            data_source=_env("DATA_SOURCE", "realtime").lower(),
+            crop_profile=_env("CROP_PROFILE", "sau_rieng"),
+            crop_profiles=crop_profiles,
         )
 
     @property

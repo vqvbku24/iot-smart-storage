@@ -1,0 +1,64 @@
+# Hồ sơ điều kiện bảo quản nông sản / trái cây Đông Nam Bộ
+# Nguồn tham chiếu: Viện Cây ăn quả Miền Nam / Tài liệu sau thu hoạch & Tổng hợp tiêu chuẩn nông nghiệp
+#
+# Dùng cho:
+# 1. Chế độ sinh dữ liệu tham chiếu (DATA_SOURCE=reference)
+# 2. Ngữ cảnh tư vấn cho Trợ lý LLM (N01)
+# 3. Đối chiếu ngưỡng phát hiện bất thường AI (T09)
+
+profiles:
+  sau_rieng:
+    name: "Sầu riêng"
+    temp_min: 13.0
+    temp_max: 15.0
+    humidity_min: 85.0
+    humidity_max: 90.0
+    soil_moisture_min: 40.0
+    soil_moisture_max: 55.0
+    notes: "Sầu riêng tươi nguyên trái bảo quản mát 13-15°C (hoặc 4-6°C mát sâu khi chín). Dễ bị tổn thương lạnh nếu dưới 4°C."
+    source: "Tài liệu bảo quản nông sản sau thu hoạch ĐH Cần Thơ & SOFRI"
+
+  chom_chom:
+    name: "Chôm chôm"
+    temp_min: 10.0
+    temp_max: 12.0
+    humidity_min: 85.0
+    humidity_max: 95.0
+    soil_moisture_min: 45.0
+    soil_moisture_max: 60.0
+    notes: "Dễ khô gai và thâm vỏ nếu độ ẩm < 85%. Bảo quản tốt trong bao bì thông khí ở 10-12°C."
+    source: "Viện Cây ăn quả Miền Nam (SOFRI)"
+
+  xoai:
+    name: "Xoài"
+    temp_min: 12.0
+    temp_max: 13.0
+    humidity_min: 85.0
+    humidity_max: 90.0
+    soil_moisture_min: 40.0
+    soil_moisture_max: 50.0
+    notes: "Nhiệt độ tối ưu 12-13°C giúp kìm hãm hô hấp và sinh ethylene, tránh thâm vỏ do lạnh."
+    source: "Cẩm nang bảo quản xoài xuất khẩu - Khuyến Nông VN"
+
+  mang_cut:
+    name: "Măng cụt"
+    temp_min: 12.0
+    temp_max: 13.0
+    humidity_min: 85.0
+    humidity_max: 90.0
+    soil_moisture_min: 40.0
+    soil_moisture_max: 50.0
+    notes: "Vỏ măng cụt dễ bị sượng cứng nếu nhiệt độ bảo quản thấp hơn 10°C (chilling injury)."
+    source: "Tài liệu kỹ thuật bảo quản măng cụt sau thu hoạch"
+
+  buoi:
+    name: "Bưởi"
+    temp_min: 10.0
+    temp_max: 15.0
+    humidity_min: 85.0
+    humidity_max: 90.0
+    soil_moisture_min: 35.0
+    soil_moisture_max: 50.0
+    notes: "Bưởi có vỏ dày giữ ẩm tốt, bảo quản thoáng mát 10-15°C có thể giữ được 1-2 tháng."
+    source: "Quy trình bảo quản bưởi da xanh sau thu hoạch"
+
