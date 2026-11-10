@@ -188,9 +188,10 @@ class GatewayService:
         anomaly_score: float | None = None
         if online:
             self._window.append(reading)
-            # Only score complete samples; None values are not real readings.
+            # Only score when the sliding window is full and measurements are complete.
             if (
                 self.detector.loaded
+                and len(self._window) >= ANOMALY_WINDOW
                 and temperature is not None
                 and humidity is not None
                 and soil is not None

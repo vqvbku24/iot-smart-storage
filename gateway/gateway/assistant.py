@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # avoid importing config/yaml/dotenv for validate-only tests
@@ -18,14 +19,22 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_DEVICES = ("fan", "pump")
 
+MIN_INTERVAL_S = 2.0  # client-side cooldown between Gemini calls
+_last_call_ts = -MIN_INTERVAL_S
+
 ACTION_SCHEMA = (
     '{"answer": "<câu trả lời ngắn gọn bằng tiếng Việt>", '
     '"action": null | {"device": "fan"|"pump", "on": true|false}}'
 )
 
 
-def build_prompt(state: dict[str, Any], crop: str, question: str) -> str:
-    """Build the full prompt: current telemetry + thresholds + user question."""
+def build_prompt(
+    state: dict[str, Any],
+    crop: str,
+    question: str,
+    profile_info: dict[str, Any] | None = None,
+) -> str:
+    """Build the full prompt: current telemetry + thresholds/profiles + user question."""
     state_view = {
         "temperature": state.get("temperature"),
         "humidity": state.get("humidity"),
@@ -36,14 +45,24 @@ def build_prompt(state: dict[str, Any], crop: str, question: str) -> str:
         "anomaly": state.get("anomaly"),
         "anomaly_score": state.get("anomaly_score"),
     }
-    return f"""Bạn là trợ lý bảo quản nông sản cho một hệ thống IoT.
-Loại nông sản: {crop}
-Số liệu hiện tại (JSON): {json.dumps(state_view, ensure_ascii=False)}
 
-Ngưỡng tham chiếu:
-- Bật bơm khi độ ẩm đất < 40 %, tắt khi >= 55 %.
-- Bật quạt khi nhiệt độ > 32 °C, tắt khi <= 30 °C.
-- Cảnh báo khi nhiệt độ > 38 °C hoặc AI kết luận bất thường.
+    crop_context = ""
+    if profile_info:
+        crop_context = f"""
+Tiêu chuẩn bảo quản tối ưu cho {crop}:
+- Nhiệt độ thích hợp: {profile_info.get('temp_min')} - {profile_info.get('temp_max')} °C
+- Độ ẩm không khí: {profile_info.get('humidity_min')} - {profile_info.get('humidity_max')} %RH
+- Độ ẩm đất/khay: {profile_info.get('soil_moisture_min')} - {profile_info.get('soil_moisture_max')} %
+- Khuyến cáo chuyên môn: {profile_info.get('notes', '')}
+"""
+
+    return f"""Bạn là chuyên gia nông nghiệp và trợ lý thông minh cho kho bảo quản nông sản ({crop}).
+Số liệu cảm biến thời gian thực (JSON): {json.dumps(state_view, ensure_ascii=False)}
+{crop_context}
+Ngưỡng vận hành thiết bị cơ bản:
+- Bật bơm khi độ ẩm thiếu hụt, tắt khi đã đạt ngưỡng ẩm.
+- Bật quạt khi nhiệt độ phòng bảo quản cao hơn ngưỡng an toàn, tắt khi nhiệt độ đã hạ về mức mát.
+- Cảnh báo khi nhiệt độ bất thường hoặc AI gắn cờ anomaly = true.
 
 Quy tắc:
 1. Trả lời ngắn gọn, thực tế, bằng tiếng Việt.
@@ -101,11 +120,12 @@ def ask(
 ) -> dict[str, Any]:
     """Ask Gemini and return {"answer", "action", "error"}.
 
-    Skeleton: the API call is implemented, but rate-limit handling and prompt
-    tuning are left for B.
-    TODO(B): handle 429/quota errors with a user-friendly message, cap request
-    rate, and test with ~10 sample questions (plan section 10, test #9).
+    Rate limiting: calls closer than MIN_INTERVAL_S are rejected locally, and
+    429/quota errors get a friendly message.
+    TODO(B): test with ~10 sample questions (plan section 10, test #9).
     """
+    global _last_call_ts
+
     if not settings.gemini_api_key or not settings.gemini_model:
         return {
             "answer": "Trợ lý chưa được cấu hình (thiếu GEMINI_API_KEY/GEMINI_MODEL trong .env).",
@@ -113,7 +133,23 @@ def ask(
             "error": "not_configured",
         }
 
-    prompt = build_prompt(state, crop, question)
+    wait = MIN_INTERVAL_S - (time.monotonic() - _last_call_ts)
+    if wait > 0:
+        return {
+            "answer": f"Bạn hỏi quá nhanh, vui lòng thử lại sau {wait:.0f} giây.",
+            "action": None,
+            "error": "rate_limited_local",
+        }
+    _last_call_ts = time.monotonic()
+
+    profile_info = None
+    if getattr(settings, "crop_profiles", None):
+        for p in settings.crop_profiles.values():
+            if isinstance(p, dict) and p.get("name", "").lower() == crop.lower():
+                profile_info = p
+                break
+
+    prompt = build_prompt(state, crop, question, profile_info)
 
     try:
         # VERIFY: google-genai is the current SDK (not google-generativeai).
@@ -133,6 +169,13 @@ def ask(
         data = _extract_json(text)
     except Exception as exc:  # noqa: BLE001 - UI must always get a dict back
         logger.warning("Gemini call failed: %s", exc)
+        text_exc = str(exc)
+        if "429" in text_exc or "RESOURCE_EXHAUSTED" in text_exc or "quota" in text_exc.lower():
+            return {
+                "answer": "Trợ lý AI đã hết hạn mức gọi API tạm thời. Vui lòng thử lại sau ít phút.",
+                "action": None,
+                "error": "quota_exceeded",
+            }
         return {
             "answer": "Không gọi được trợ lý AI. Kiểm tra mạng/API key rồi thử lại.",
             "action": None,

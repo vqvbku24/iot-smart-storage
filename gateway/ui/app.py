@@ -6,6 +6,7 @@ Run from the repository root:
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -74,7 +75,8 @@ else:
 
 st.title("🌱 Smart Storage Gateway")
 st.caption(
-    f"YoloUNO: `{settings.yolo_base_url}` · SQLite: `{settings.db_path.name}` · "
+    f"Nguồn: `{settings.data_source.upper()}` · YoloUNO: `{settings.yolo_base_url}` · "
+    f"SQLite: `{settings.db_path.name}` · "
     f"AI model: {'loaded' if settings.anomaly_model_path.exists() else 'not trained'}"
 )
 
@@ -210,8 +212,40 @@ with tab_anomaly:
                 flagged[["temperature", "humidity", "soil_moisture", "anomaly_score"]],
                 use_container_width=True,
             )
-    # TODO(B): add a confusion-style table from the 20 deliberate events and
-    # export evidence for docs/evidence/T09/.
+
+    eval_summary_path = GATEWAY_ROOT / "data" / "evaluation_summary.json"
+    if eval_summary_path.exists():
+        st.divider()
+        st.subheader("Bảng đánh giá kiểm thử mô hình AI (Kịch bản 7)")
+        try:
+            with eval_summary_path.open("r", encoding="utf-8") as fh:
+                eval_data = json.load(fh)
+            m = eval_data.get("metrics", {})
+            cm = eval_data.get("confusion_matrix", {})
+            st.caption(
+                f"Hồ sơ đánh giá: **{eval_data.get('crop_name')}** · "
+                f"Nguồn: `{eval_data.get('data_source_mode')}` · "
+                f"Đã phát hiện: **{eval_data.get('anomalies_detected')}** sự kiện"
+            )
+            mc1, mc2, mc3, mc4 = st.columns(4)
+            mc1.metric("Accuracy", f"{m.get('accuracy', 0)}%")
+            mc2.metric("Precision", f"{m.get('precision', 0)}%")
+            mc3.metric("Recall (Độ nhạy)", f"{m.get('recall', 0)}%")
+            mc4.metric("F1-Score", f"{m.get('f1_score', 0)}%")
+
+            sc_rows = eval_data.get("scenarios", [])
+            if sc_rows:
+                sc_df = pd.DataFrame(sc_rows)
+                sc_df["Kết quả"] = sc_df["correct"].apply(lambda c: "✅ ĐÚNG" if c else "❌ SAI")
+                sc_df["Dự đoán AI"] = sc_df["predicted"].apply(lambda p: "Bất thường" if p else "Bình thường")
+                sc_df["Điểm score"] = sc_df["score"].apply(lambda s: f"{s:.4f}")
+                st.dataframe(
+                    sc_df[["id", "category", "description", "input", "Điểm score", "Dự đoán AI", "Kết quả"]],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+        except Exception as exc:  # noqa: BLE001
+            st.caption(f"Không thể đọc file đánh giá: {exc}")
 
 # ---------------------------------------------------------------------------
 # Tab 4: LLM assistant (N01)
@@ -220,10 +254,11 @@ with tab_assistant:
     st.subheader("Trợ lý bảo quản nông sản")
     st.caption("LLM chỉ đề xuất; bạn phải bấm Xác nhận thì lệnh mới được gửi.")
 
-    crop = st.selectbox(
-        "Loại nông sản",
-        ["Xà lách", "Rau muống", "Hoa hồng", "Cà chua", "Khác"],
-    )
+    crop_options = [p.get("name", k) for k, p in settings.crop_profiles.items()] if settings.crop_profiles else []
+    if "Khác" not in crop_options:
+        crop_options.append("Khác")
+
+    crop = st.selectbox("Loại nông sản", crop_options)
 
     if "chat_messages" not in st.session_state:
         st.session_state.chat_messages = []
