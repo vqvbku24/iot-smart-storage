@@ -11,7 +11,7 @@
     }
   },
   "metadata": {
-    "version": 15,
+    "version": 17,
     "firstNodeIndex": 9,
     "nodes": [
       {
@@ -27,7 +27,7 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "JS",
-          "jsScript": "if (msgType !== 'POST_TELEMETRY_REQUEST') {\r\n    return ['skip'];\r\n}\r\n\r\nvar routes = [];\r\n\r\nvar isOnline = (msg.node_online === true || msg.node_online === 'true');\r\nvar hasSoil = msg.soil_moisture !== undefined && msg.pump_state !== undefined;\r\nvar hasTemp = msg.temperature !== undefined && msg.fan_state !== undefined;\r\n\r\nvar soil = hasSoil ? Number(msg.soil_moisture) : 0;\r\nvar temp = hasTemp ? Number(msg.temperature) : 0;\r\nvar pumpState = (msg.pump_state === true || msg.pump_state === 'true');\r\nvar fanState = (msg.fan_state === true || msg.fan_state === 'true');\r\n\r\n// Branch condition logic\r\nif (isOnline && hasSoil && !pumpState && soil < 40)  routes.push('R1');\r\nif (isOnline && hasSoil && pumpState  && soil >= 55) routes.push('R2');\r\nif (hasTemp && !fanState && temp > 32)               routes.push('R3');\r\nif (hasTemp && fanState  && temp <= 30)              routes.push('R4');\r\n\r\nif (routes.length === 0) {\r\n    return ['skip'];\r\n}\r\n\r\nreturn routes;",
+          "jsScript": "if (msgType !== 'POST_TELEMETRY_REQUEST') {\r\n    return ['skip'];\r\n}\r\n\r\nvar routes = [];\r\n\r\nvar isOnline = (msg.node_online === true || msg.node_online === 'true');\r\nvar hasSoil = msg.soil_moisture !== undefined && msg.pump_state !== undefined;\r\nvar hasTemp = msg.temperature !== undefined && msg.fan_state !== undefined;\r\n\r\nvar soil = hasSoil ? Number(msg.soil_moisture) : 0;\r\nvar temp = hasTemp ? Number(msg.temperature) : 0;\r\nvar pumpState = (msg.pump_state === true || msg.pump_state === 'true');\r\nvar fanState = (msg.fan_state === true || msg.fan_state === 'true');\r\nvar isAnomaly = (msg.anomaly === true || msg.anomaly === 'true');\r\nif (isAnomaly) {\r\n    routes.push('Anomaly');\r\n}\r\n// Branch condition logic\r\nif (isOnline && hasSoil && !pumpState && soil < 40)  routes.push('R1');\r\nif (isOnline && hasSoil && pumpState  && soil >= 55) routes.push('R2');\r\nif (hasTemp && !fanState && temp > 32)               routes.push('R3');\r\nif (hasTemp && fanState  && temp <= 30)              routes.push('R4');\r\n\r\nif (routes.length === 0) {\r\n    return ['skip'];\r\n}\r\n\r\nreturn routes;",
           "tbelScript": "if (msgType != 'POST_TELEMETRY_REQUEST') {\r\n    return ['skip'];\r\n}\r\n\r\nvar routes = [];\r\n\r\nvar online = msg.node_online != undefined && msg.node_online == true;\r\nvar hasSoil = msg.soil_moisture != undefined && msg.pump_state != undefined;\r\nvar hasTemp = msg.temperature != undefined && msg.fan_state != undefined;\r\n\r\nvar soil = hasSoil ? Number(msg.soil_moisture) : 0;\r\nvar temp = hasTemp ? Number(msg.temperature) : 0;\r\n\r\nif (online && hasSoil && msg.pump_state == false && soil < 40) {\r\n    routes.push('R1');\r\n}\r\nif (online && hasSoil && msg.pump_state == true && soil >= 55) {\r\n    routes.push('R2');\r\n}\r\nif (hasTemp && msg.fan_state == false && temp > 32) {\r\n    routes.push('R3');\r\n}\r\nif (hasTemp && msg.fan_state == true && temp <= 30) {\r\n    routes.push('R4');\r\n}\r\n\r\nif (routes.length == 0) {\r\n    return ['skip'];\r\n}\r\n\r\nreturn routes;"
         },
         "additionalInfo": {
@@ -223,6 +223,57 @@
           "layoutX": 297,
           "layoutY": 149
         }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.mail.TbSendEmailNode",
+        "name": "Send Email",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "useSystemSmtpSettings": false,
+          "smtpProtocol": "smtp",
+          "smtpHost": "live.smtp.mailtrap.io",
+          "smtpPort": 587,
+          "timeout": 10000,
+          "enableTls": true,
+          "tlsVersion": "TLSv1.2",
+          "enableProxy": false,
+          "proxyHost": null,
+          "proxyPort": null,
+          "proxyUser": null,
+          "proxyPassword": null,
+          "username": "api",
+          "password": "PASSWORD"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1089,
+          "layoutY": 615
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.mail.TbMsgToEmailNode",
+        "name": "To Email",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "fromTemplate": "live.smtp.mailtrap.io",
+          "toTemplate": "levinh3105@gmail.com",
+          "ccTemplate": null,
+          "bccTemplate": null,
+          "subjectTemplate": "Device ${deviceType} temperature high",
+          "mailBodyType": "false",
+          "bodyTemplate": "Device ${deviceName} has high temperature $[temperature]"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 737,
+          "layoutY": 614
+        }
       }
     ],
     "connections": [
@@ -247,6 +298,11 @@
         "type": "R4"
       },
       {
+        "fromIndex": 0,
+        "toIndex": 11,
+        "type": "Anomaly"
+      },
+      {
         "fromIndex": 1,
         "toIndex": 5,
         "type": "Success"
@@ -269,6 +325,11 @@
       {
         "fromIndex": 9,
         "toIndex": 0,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 10,
         "type": "Success"
       }
     ],
