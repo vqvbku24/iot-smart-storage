@@ -15,8 +15,9 @@
 #define SEND_INTERVAL_MS 2000
 
 // ---------- Soil moisture sensor ----------
-// Use an ADC1 pin only (GPIO32..39). ADC2 conflicts with WiFi/ESP-NOW.
-#define SOIL_ADC_PIN 34
+// Yolo:Bit V5 P0 has not passed a wet test. The firmware therefore binds the
+// soil input provisionally to GPIO4 with P0_GPIO_CONFIRMED=false in sensors.h.
+// Do not add a classic-board SOIL_ADC_PIN mapping here.
 // Raw ADC value in dry air (higher = drier for a typical resistive probe).
 #define SOIL_RAW_DRY 3200  // TODO(A): VERIFY calibration
 // Raw ADC value in water / fully wet soil.
@@ -27,5 +28,4 @@
 #define SOIL_SAMPLES 8
 
 // ---------- DHT20 (I2C) ----------
-#define I2C_SDA 21
-#define I2C_SCL 22
+// Verified Yolo:Bit V5 binding: SDA=GPIO22, SCL=GPIO21; expected address 0x38.

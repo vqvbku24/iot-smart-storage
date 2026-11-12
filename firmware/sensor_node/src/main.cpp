@@ -24,14 +24,32 @@ static uint32_t s_retry_delay_ms = 1000;
 
 void setup() {
   Serial.begin(115200);
+  const uint32_t serial_wait_started = millis();
+  while (!Serial && millis() - serial_wait_started < 3000) delay(10);
   delay(200);
   Serial.println();
   Serial.println("[sensor_node] booting");
+  const bool psram_found = psramFound();
+  Serial.printf("[sensor_node] chip_model=%s flash_size=%lu bytes\n",
+                ESP.getChipModel(), static_cast<unsigned long>(ESP.getFlashChipSize()));
+  Serial.printf("[sensor_node] psram_found=%s psram_size=%lu bytes\n",
+                psram_found ? "yes" : "no",
+                static_cast<unsigned long>(psram_found ? ESP.getPsramSize() : 0));
   WiFi.mode(WIFI_STA);
   uint8_t mac[6];
   WiFi.macAddress(mac);
   Serial.printf("[sensor_node] STA MAC=%02X:%02X:%02X:%02X:%02X:%02X\n",
                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  Serial.printf("[sensor_node] ESP-NOW channel=%u; DHT20 SDA=GPIO%u SCL=GPIO%u\n",
+                static_cast<unsigned>(ESPNOW_CHANNEL),
+                static_cast<unsigned>(DHT20_I2C_SDA_GPIO),
+                static_cast<unsigned>(DHT20_I2C_SCL_GPIO));
+  Serial.printf("[sensor_node] soil provisional GPIO=%u; P0_GPIO_CONFIRMED=%s; calibration=%s\n",
+                static_cast<unsigned>(SOIL_PROVISIONAL_GPIO),
+                P0_GPIO_CONFIRMED ? "true" : "false",
+                SOIL_CALIBRATION_CONFIRMED ? "confirmed" : "unconfirmed");
+  Serial.println("[sensor_node] relay=disabled OTA=disabled");
+  Serial.println("[sensor_node] ESP-NOW send_submit/delivery counters enabled");
 
   if (!sensors_init()) {
     Serial.println("[sensor_node] WARN: sensors_init failed");
@@ -93,11 +111,13 @@ void loop() {
   }
 
   Serial.printf(
-      "[sensor_node] seq=%lu t=%.2f h=%.2f soil_raw=%u soil=%u%% status=0x%02X "
-      "sent=%lu failed=%lu\n",
-      static_cast<unsigned long>(pkt.seq), pkt.temperature, pkt.humidity,
-      static_cast<unsigned>(pkt.soil_raw), static_cast<unsigned>(pkt.soil_pct),
-      static_cast<unsigned>(pkt.status), static_cast<unsigned long>(s_sent),
+      "[sensor_node] seq=%lu dht20=%s t=%.2f h=%.2f soil_raw=%u soil_valid=%s "
+      "soil=%u%% status=0x%02X send_submit=%s sent=%lu failed=%lu\n",
+      static_cast<unsigned long>(pkt.seq), dht_ok ? "OK" : "ERROR",
+      pkt.temperature, pkt.humidity, static_cast<unsigned>(soil_raw),
+      soil_ok ? "yes" : "no", static_cast<unsigned>(pkt.soil_pct),
+      static_cast<unsigned>(pkt.status), ok ? "OK" : "FAIL",
+      static_cast<unsigned long>(s_sent),
       static_cast<unsigned long>(s_failed));
 
   const EspnowTxStats tx = espnow_tx_stats();

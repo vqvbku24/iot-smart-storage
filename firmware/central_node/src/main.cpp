@@ -13,9 +13,15 @@
 
 static void print_identity() {
   uint8_t mac[6];
+  const String chip_model = ESP.getChipModel();
   WiFi.macAddress(mac);
-  Serial.printf("[central] MAC=%02X:%02X:%02X:%02X:%02X:%02X\n",
+  Serial.printf("[central] STA MAC=%02X:%02X:%02X:%02X:%02X:%02X\n",
                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  Serial.printf("[central] chip=%s flash=%lu bytes psram=%lu bytes psram_found=%s\n",
+                chip_model.c_str(), static_cast<unsigned long>(ESP.getFlashChipSize()),
+                static_cast<unsigned long>(ESP.getPsramSize()), psramFound() ? "yes" : "no");
+  Serial.printf("[central] USB CDC on boot=%d; OTA service remains disabled for bring-up\n",
+                ARDUINO_USB_CDC_ON_BOOT);
   // The sensor node must use this channel + MAC in its config.h.
   Serial.printf("[central] WiFi channel=%d\n", static_cast<int>(WiFi.channel()));
   Serial.println("[central] -> set ESPNOW_CHANNEL and CENTRAL_MAC in sensor_node/include/config.h");

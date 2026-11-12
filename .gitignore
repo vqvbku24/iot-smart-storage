@@ -34,3 +34,5 @@ gateway/models/*
 # OS
 .DS_Store
 Thumbs.db
+docs/
+doc/
