@@ -19,14 +19,14 @@
 static DHT20 s_dht;
 static bool s_dht_present = false;
 
-static_assert(SOIL_PROVISIONAL_GPIO != 34,
-              "ESP32 classic GPIO34 must never be used on Yolo:Bit V5");
-static_assert(!P0_GPIO_CONFIRMED,
-              "P0 must remain unconfirmed until a wet test identifies its GPIO");
+static_assert(SOIL_A0_GPIO == 1,
+              "YoloUNO A0 must remain bound to the verified GPIO1 mapping");
+static_assert(SOIL_A0_GPIO != 19 && SOIL_A0_GPIO != 20 && SOIL_A0_GPIO != 34,
+              "Soil input must not use native USB or legacy ESP32 GPIO34");
 
 bool sensors_init() {
-  // Verified Yolo:Bit V5 DHT20 binding. Do not reuse the classic P19/P20 map.
-  Wire.begin(22, 21);
+  // Initialize the verified YoloUNO bus once; do not runtime-remap I2C.
+  Wire.begin(DHT20_I2C_SDA_GPIO, DHT20_I2C_SCL_GPIO);
   Wire.setTimeOut(50);
   s_dht_present = s_dht.begin() && s_dht.isConnected();
   Serial.printf("[sensors] DHT20 init=%s expected_address=0x%02X SDA=GPIO%u SCL=GPIO%u\n",
@@ -37,11 +37,12 @@ bool sensors_init() {
   if (!s_dht_present) Serial.println("[sensors] DHT20 reads will retry");
 
   analogReadResolution(12);  // 0..4095 on ESP32-S3
-  pinMode(SOIL_PROVISIONAL_GPIO, INPUT);
+  analogSetPinAttenuation(SOIL_A0_GPIO, ADC_11db);
+  pinMode(SOIL_A0_GPIO, INPUT);
 
-  Serial.printf("[sensors] soil provisional GPIO=%u P0_GPIO_CONFIRMED=%s, 12-bit raw\n",
-                static_cast<unsigned>(SOIL_PROVISIONAL_GPIO),
-                P0_GPIO_CONFIRMED ? "true" : "false");
+  Serial.printf("[sensors] soil alias=A0 GPIO=%u A0_GPIO_CONFIRMED=%s, 12-bit raw\n",
+                static_cast<unsigned>(SOIL_A0_GPIO),
+                A0_GPIO_CONFIRMED ? "true" : "false");
   if (!gh_soil_calibration_valid(SOIL_CALIBRATION_CONFIRMED, SOIL_RAW_DRY, SOIL_RAW_WET))
     Serial.println("[sensors] soil calibration unconfirmed/invalid; SOIL_OK disabled");
   return s_dht_present;
@@ -76,7 +77,7 @@ uint16_t soil_read_raw() {
   // Average several samples to reduce ADC noise.
   uint32_t sum = 0;
   for (unsigned i = 0; i < SOIL_SAMPLES; i++) {
-    int v = analogRead(SOIL_PROVISIONAL_GPIO);
+    int v = analogRead(SOIL_A0_GPIO);
     if (v < 0 || v > 4095) {
       return SOIL_RAW_INVALID;
     }
@@ -96,6 +97,6 @@ uint8_t soil_to_pct(uint16_t raw) {
 }
 
 bool soil_calibrated() {
-  return P0_GPIO_CONFIRMED &&
+  return A0_GPIO_CONFIRMED &&
          gh_soil_calibration_valid(SOIL_CALIBRATION_CONFIRMED, SOIL_RAW_DRY, SOIL_RAW_WET);
 }
