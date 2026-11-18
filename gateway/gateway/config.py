@@ -111,6 +111,8 @@ class Settings:
     data_source: str = "realtime"
     crop_profile: str = "sau_rieng"
     crop_profiles: dict[str, Any] = field(default_factory=dict)
+    auto_enabled: bool = False
+    pump_cooldown_s: int = 180
 
     @classmethod
     def load(
@@ -150,6 +152,8 @@ class Settings:
             data_source=_env("DATA_SOURCE", "realtime").lower(),
             crop_profile=_env("CROP_PROFILE", "sau_rieng"),
             crop_profiles=crop_profiles,
+            auto_enabled=_env("AUTO_ENABLED", "false").lower() == "true",
+            pump_cooldown_s=max(180, _env_int("PUMP_COOLDOWN_S", 180)),
         )
 
     @property

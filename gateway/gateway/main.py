@@ -12,13 +12,14 @@ import argparse
 import logging
 import math
 import time
+import threading
 from collections import deque
 from typing import Any
 
 from .anomaly import AnomalyDetector, build_features
 from .config import Settings
 from .coreiot_client import CoreIotClient
-from .store import init_db, insert_command, insert_reading, now_ms
+from .store import init_db, insert_command, insert_reading, last_successful_auto_pump_start_ms, now_ms
 from .yolo_client import YoloClient
 
 logger = logging.getLogger("gateway.main")
@@ -56,24 +57,28 @@ def _build_telemetry_values(
     pump: bool,
     anomaly: bool,
     anomaly_score: float | None,
+    auto_enabled: bool = False,
+    pump_auto_ready: bool = False,
+    fw_version: str | None = None,
 ) -> dict[str, Any]:
     """Build the CoreIOT telemetry payload values (PROTOCOL.md 5.3).
 
-    Safety rule: when the sensor node is offline, publish ONLY
-    ``{"node_online": false}``. Sending 0 for temperature/humidity/soil would
-    make RuleChain think the soil is dry and turn the pump on.
+    When offline, publish actual actuator states for OFF routes, but no stale
+    sensor values. No automatic ON route is permitted when offline.
 
     When online, missing measurements (failed sensor) are omitted instead of
     being sent as 0. Fan/pump/node_online are always present.
     """
     if not online:
-        return {"node_online": False}
+        return {"node_online": False, "pump_state": bool(pump), "fan_state": bool(fan)}
 
     values: dict[str, Any] = {
         "fan_state": bool(fan),
         "pump_state": bool(pump),
         "node_online": True,
         "anomaly": bool(anomaly),
+        "auto_enabled": bool(auto_enabled),
+        "pump_auto_ready": bool(pump_auto_ready),
     }
     if temperature is not None:
         values["temperature"] = float(temperature)
@@ -83,6 +88,8 @@ def _build_telemetry_values(
         values["soil_moisture"] = int(soil_moisture)
     if anomaly_score is not None:
         values["anomaly_score"] = float(anomaly_score)
+    if fw_version:
+        values["current_fw_version"] = str(fw_version)
     return values
 
 
@@ -120,6 +127,7 @@ class GatewayService:
         self._coreiot_attempted = False
         self._last_coreiot_attempt = 0.0
         self._running = True
+        self._auto_lock = threading.Lock()
 
         self.coreiot.set_rpc_handler(self.handle_rpc)
 
@@ -145,10 +153,30 @@ class GatewayService:
     def handle_rpc(self, method: str, params: Any, request_id: str) -> None:
         """Map CoreIOT RPC methods to YoloClient calls (PROTOCOL.md 5.4)."""
         try:
-            if method == "setFan":
-                result = self._apply_device("fan", _coerce_bool(params), source="rpc")
-            elif method == "setPump":
-                result = self._apply_device("pump", _coerce_bool(params), source="rpc")
+            if method in ("setFan", "setPump"):
+                device = "fan" if method == "setFan" else "pump"
+                on = _coerce_bool(params)
+                automatic = isinstance(params, dict) and params.get("source") == "auto"
+                if automatic and on:
+                    with self._auto_lock:
+                        state = self.yolo.get_state()
+                        if not self.settings.auto_enabled or state is None or not state.get("node_online"):
+                            result = {"ok": False, "error": "auto_disabled_or_sensor_offline"}
+                        elif device == "pump" and (
+                            not self._pump_auto_ready() or
+                            _optional_int(state.get("soil_moisture")) is None or
+                            int(state["soil_moisture"]) >= 40
+                        ):
+                            result = {"ok": False, "error": "pump_cooldown_or_soil_not_dry"}
+                        elif device == "fan" and (
+                            _optional_float(state.get("temperature")) is None or
+                            float(state["temperature"]) <= 32
+                        ):
+                            result = {"ok": False, "error": "temperature_not_high"}
+                        else:
+                            result = self._apply_device(device, on, source="auto")
+                else:
+                    result = self._apply_device(device, on, source="auto" if automatic else "rpc")
             elif method == "getStatus":
                 state = self.yolo.get_state()
                 result = state if state is not None else {"ok": False, "error": "yolo_offline"}
@@ -162,6 +190,13 @@ class GatewayService:
 
         logger.info("RPC %s -> %s", method, result)
         self.coreiot.reply_rpc(request_id, result)
+
+    def _pump_auto_ready(self) -> bool:
+        last = last_successful_auto_pump_start_ms()
+        if last is None:
+            return True
+        elapsed = now_ms() - last
+        return elapsed >= self.settings.pump_cooldown_s * 1000
 
     # ------------------------------------------------------------------ loop
     def step(self) -> None:
@@ -226,6 +261,9 @@ class GatewayService:
                 pump=reading["pump"],
                 anomaly=anomaly,
                 anomaly_score=anomaly_score,
+                auto_enabled=self.settings.auto_enabled,
+                pump_auto_ready=self._pump_auto_ready(),
+                fw_version=state.get("fw_version"),
             )
             self.coreiot.publish_telemetry(values, ts_ms=reading["ts"])
 

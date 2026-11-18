@@ -3,8 +3,8 @@
 from gateway.main import _build_telemetry_values, _optional_float
 
 
-def test_offline_publishes_only_node_online():
-    """An offline node must NEVER publish 0 for soil/temperature."""
+def test_offline_omits_measurements_but_reports_actuator_states():
+    """Offline telemetry enables OFF rules without publishing fake sensors."""
     values = _build_telemetry_values(
         online=False,
         temperature=0.0,
@@ -15,7 +15,7 @@ def test_offline_publishes_only_node_online():
         anomaly=False,
         anomaly_score=0.0,
     )
-    assert values == {"node_online": False}
+    assert values == {"node_online": False, "pump_state": True, "fan_state": True}
 
 
 def test_missing_measurements_are_omitted_when_online():
@@ -33,6 +33,8 @@ def test_missing_measurements_are_omitted_when_online():
     assert values["fan_state"] is False
     assert values["pump_state"] is False
     assert values["node_online"] is True
+    assert values["auto_enabled"] is False
+    assert values["pump_auto_ready"] is False
     assert "temperature" not in values
     assert "soil_moisture" not in values
     assert "anomaly_score" not in values
@@ -57,6 +59,8 @@ def test_complete_online_sample_has_all_contract_keys():
         "pump_state": True,
         "node_online": True,
         "anomaly": False,
+        "auto_enabled": False,
+        "pump_auto_ready": False,
         "anomaly_score": 0.12,
     }
 
@@ -66,3 +70,18 @@ def test_optional_float_rejects_null_and_nan():
     assert _optional_float("nan") is None
     assert _optional_float("") is None
     assert _optional_float("27.5") == 27.5
+
+
+def test_firmware_version_is_published_when_present():
+    values = _build_telemetry_values(
+        online=True,
+        temperature=27.4,
+        humidity=71.2,
+        soil_moisture=52,
+        fan=False,
+        pump=False,
+        anomaly=False,
+        anomaly_score=None,
+        fw_version="1.0.0",
+    )
+    assert values["current_fw_version"] == "1.0.0"
