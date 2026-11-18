@@ -20,7 +20,7 @@ static void print_identity() {
   Serial.printf("[central] chip=%s flash=%lu bytes psram=%lu bytes psram_found=%s\n",
                 chip_model.c_str(), static_cast<unsigned long>(ESP.getFlashChipSize()),
                 static_cast<unsigned long>(ESP.getPsramSize()), psramFound() ? "yes" : "no");
-  Serial.printf("[central] USB CDC on boot=%d; OTA service remains disabled for bring-up\n",
+  Serial.printf("[central] USB CDC on boot=%d; OTA service enabled when local identity is configured\n",
                 ARDUINO_USB_CDC_ON_BOOT);
   // The sensor node must use this channel + MAC in its config.h.
   Serial.printf("[central] WiFi channel=%d\n", static_cast<int>(WiFi.channel()));
@@ -44,6 +44,7 @@ void setup() {
   ota_begin();
 
   Serial.printf("[central] ready, fw_version=%s\n", ota_fw_version());
+  Serial.printf("[ota-demo] build=%s marker=%s\n", ota_fw_version(), ota_fw_marker());
 }
 
 void loop() {
