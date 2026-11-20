@@ -61,23 +61,27 @@ def _score_text(value) -> str:
 
 settings = Settings.load()
 init_db(settings.db_path)
-yolo = YoloClient(settings.yolo_base_url, settings.yolo_api_key)
+yolo = YoloClient(settings.yolo_base_url, settings.yolo_api_key, timeout=1.5, retries=0)
+yolo_cmd = YoloClient(settings.yolo_base_url, settings.yolo_api_key, timeout=3.0, retries=1)
 
 latest_rows = latest(1)
 current = latest_rows[0] if latest_rows else {}
-state = yolo.get_state()
-if state is None:
+live_state = yolo.get_state()
+yolo_live = live_state is not None
+if live_state is None:
     state = dict(current)
 else:
+    state = dict(live_state)
     # Merge the AI verdict from SQLite into the fresh device state.
     state.setdefault("anomaly", current.get("anomaly", False))
-    state.setdefault("anomaly_score", current.get("anomaly_score", 0.0))
+    state.setdefault("anomaly_score", current.get("anomaly_score"))
 
 st.title("🌱 Smart Storage Gateway")
 st.caption(
-    f"Nguồn: `{settings.data_source.upper()}` · YoloUNO: `{settings.yolo_base_url}` · "
-    f"SQLite: `{settings.db_path.name}` · "
-    f"AI model: {'loaded' if settings.anomaly_model_path.exists() else 'not trained'}"
+    f"Nguồn: `{settings.data_source.upper()}` · YoloUNO: `{settings.yolo_base_url}` "
+    f"({'live' if yolo_live else 'offline'}) · SQLite: `{settings.db_path.name}` · "
+    f"AI model: {'loaded' if settings.anomaly_model_path.exists() else 'not trained'} · "
+    f"Gemini: {f'`{settings.gemini_model}`' if settings.gemini_configured else 'chưa cấu hình'}"
 )
 
 tab_monitor, tab_control, tab_anomaly, tab_assistant = st.tabs(
@@ -148,22 +152,22 @@ with tab_control:
         st.markdown("**Quạt**")
         b1, b2 = st.columns(2)
         if b1.button("Bật quạt", key="fan_on", use_container_width=True):
-            _result = yolo.send_cmd("fan", True)
+            _result = yolo_cmd.send_cmd("fan", True)
             insert_command("ui", "fan", True, _result)
             st.rerun()
         if b2.button("Tắt quạt", key="fan_off", use_container_width=True):
-            _result = yolo.send_cmd("fan", False)
+            _result = yolo_cmd.send_cmd("fan", False)
             insert_command("ui", "fan", False, _result)
             st.rerun()
     with c2:
         st.markdown("**Bơm**")
         b3, b4 = st.columns(2)
         if b3.button("Bật bơm", key="pump_on", use_container_width=True):
-            _result = yolo.send_cmd("pump", True)
+            _result = yolo_cmd.send_cmd("pump", True)
             insert_command("ui", "pump", True, _result)
             st.rerun()
         if b4.button("Tắt bơm", key="pump_off", use_container_width=True):
-            _result = yolo.send_cmd("pump", False)
+            _result = yolo_cmd.send_cmd("pump", False)
             insert_command("ui", "pump", False, _result)
             st.rerun()
 
@@ -251,69 +255,192 @@ with tab_anomaly:
 # Tab 4: LLM assistant (N01)
 # ---------------------------------------------------------------------------
 with tab_assistant:
-    st.subheader("Trợ lý bảo quản nông sản")
-    st.caption("LLM chỉ đề xuất; bạn phải bấm Xác nhận thì lệnh mới được gửi.")
+    st.subheader("Trợ lý bảo quản nông sản (N01)")
+    st.caption("LLM chỉ đề xuất hành động; bạn phải bấm Xác nhận thì lệnh mới được gửi tới YoloUNO.")
 
-    crop_options = [p.get("name", k) for k, p in settings.crop_profiles.items()] if settings.crop_profiles else []
-    if "Khác" not in crop_options:
-        crop_options.append("Khác")
-
-    crop = st.selectbox("Loại nông sản", crop_options)
+    if settings.gemini_configured:
+        if yolo_live:
+            sensor_source_text = "Trực tiếp từ YoloUNO"
+        elif current:
+            sensor_source_text = "Dữ liệu gần nhất từ SQLite (YoloUNO offline)"
+        else:
+            sensor_source_text = "Chưa có dữ liệu cảm biến"
+        st.success(
+            f"✅ Gemini sẵn sàng · Model: `{settings.gemini_model}` "
+            f"({len(settings.effective_gemini_api_keys)} API keys) · Ngữ cảnh: {sensor_source_text}"
+        )
+    else:
+        st.error(
+            "⚠️ Chưa cấu hình `GEMINI_API_KEY` hoặc `GEMINI_MODEL` trong `gateway/.env`. "
+            "Chatbot tạm thời bị khoá."
+        )
 
     if "chat_messages" not in st.session_state:
         st.session_state.chat_messages = []
     if "pending_action" not in st.session_state:
         st.session_state.pending_action = None
 
-    for msg in st.session_state.chat_messages:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-            if msg.get("action"):
-                st.caption(f"Đề xuất: {msg['action']}")
+    crop_items = list(settings.crop_profiles.items()) if settings.crop_profiles else []
+    crop_options = [p.get("name", k) for k, p in crop_items if isinstance(p, dict)]
+    if "Khác" not in crop_options:
+        crop_options.append("Khác")
 
-    question = st.chat_input("Hỏi về cách bảo quản hoặc nhờ điều chỉnh quạt/bơm...")
-    if question:
-        st.session_state.chat_messages.append({"role": "user", "content": question})
-        with st.chat_message("user"):
-            st.markdown(question)
-        with st.chat_message("assistant"):
-            with st.spinner("Đang hỏi trợ lý..."):
-                result = ask(state, crop, question, settings)
-            st.markdown(result["answer"])
-            if result["error"]:
-                st.caption(f"Lỗi: {result['error']}")
-        st.session_state.chat_messages.append(
-            {
-                "role": "assistant",
-                "content": result["answer"],
-                "action": result["action"],
-            }
+    default_crop_name = (
+        settings.crop_profiles.get(settings.crop_profile, {}).get("name")
+        if settings.crop_profiles
+        else None
+    )
+    default_crop_idx = crop_options.index(default_crop_name) if default_crop_name in crop_options else 0
+
+    ctrl_col1, ctrl_col2, ctrl_col3 = st.columns([3, 1, 1])
+    with ctrl_col1:
+        crop = st.selectbox("Loại nông sản", crop_options, index=default_crop_idx)
+    with ctrl_col2:
+        st.write("")
+        st.write("")
+        if st.button("🔄 Làm mới số liệu", key="refresh_assistant_state", use_container_width=True):
+            st.rerun()
+    with ctrl_col3:
+        st.write("")
+        st.write("")
+        if st.button("🗑️ Xoá hội thoại", key="clear_assistant_chat", use_container_width=True):
+            st.session_state.chat_messages = []
+            st.session_state.pending_action = None
+            st.rerun()
+
+    selected_profile = next(
+        (
+            p
+            for p in settings.crop_profiles.values()
+            if isinstance(p, dict) and p.get("name") == crop
+        ),
+        None,
+    )
+    if selected_profile:
+        st.caption(
+            f"Tiêu chuẩn **{crop}**: Nhiệt độ {selected_profile.get('temp_min')}–{selected_profile.get('temp_max')} °C · "
+            f"Độ ẩm KK {selected_profile.get('humidity_min')}–{selected_profile.get('humidity_max')} %RH · "
+            f"Độ ẩm đất {selected_profile.get('soil_moisture_min')}–{selected_profile.get('soil_moisture_max')} %"
         )
-        st.session_state.pending_action = result["action"]
+
+    m1, m2, m3, m4, m5, m6 = st.columns(6)
+    m1.metric("Nhiệt độ", _metric_text(state.get("temperature"), 1, " °C"))
+    m2.metric("Độ ẩm KK", _metric_text(state.get("humidity"), 1, " %RH"))
+    m3.metric("Độ ẩm đất", _metric_int(state.get("soil_moisture")))
+    m4.metric("Quạt", "ON" if state.get("fan") else "OFF")
+    m5.metric("Bơm", "ON" if state.get("pump") else "OFF")
+    m6.metric(
+        "Cảm biến / AI",
+        "ONLINE" if state.get("node_online") else "OFFLINE",
+        delta="Bất thường" if state.get("anomaly") else "Bình thường",
+        delta_color="inverse" if state.get("anomaly") else "off",
+    )
+
+    quick_question: str | None = None
+    q1, q2, q3 = st.columns(3)
+    if q1.button(
+        "📊 Đánh giá tình trạng kho",
+        key="quick_eval",
+        disabled=not settings.gemini_configured,
+        use_container_width=True,
+    ):
+        quick_question = "Hãy đánh giá tình trạng kho hiện tại so với tiêu chuẩn bảo quản."
+    if q2.button(
+        "🌀 Có cần bật quạt/bơm?",
+        key="quick_control",
+        disabled=not settings.gemini_configured,
+        use_container_width=True,
+    ):
+        quick_question = "Với số liệu hiện tại, có cần bật hoặc tắt quạt hay bơm không?"
+    if q3.button(
+        "📋 Hướng dẫn bảo quản",
+        key="quick_guide",
+        disabled=not settings.gemini_configured,
+        use_container_width=True,
+    ):
+        quick_question = "Hướng dẫn ngắn gọn cách bảo quản tối ưu cho loại nông sản này."
+
+    with st.container(height=420, border=True):
+        if not st.session_state.chat_messages:
+            with st.chat_message("assistant"):
+                st.markdown(
+                    f"Xin chào! Tôi là trợ lý bảo quản **{crop}**. "
+                    "Hãy chọn một gợi ý nhanh ở trên hoặc nhập câu hỏi ở ô bên dưới."
+                )
+        for msg in st.session_state.chat_messages:
+            with st.chat_message(msg["role"]):
+                st.markdown(msg["content"])
+                msg_action = msg.get("action")
+                if msg_action:
+                    dev_label = "Quạt" if msg_action.get("device") == "fan" else "Bơm"
+                    on_label = "BẬT" if msg_action.get("on") else "TẮT"
+                    st.caption(f"💡 Đề xuất: {on_label} {dev_label}")
+                if msg.get("error"):
+                    st.caption(f"⚠️ Mã lỗi: `{msg['error']}`")
 
     action = st.session_state.pending_action
     if action:
         device = action["device"]
         on = action["on"]
+        dev_label = "Quạt" if device == "fan" else "Bơm"
+        on_label = "BẬT" if on else "TẮT"
+        offline_note = (
+            ""
+            if yolo_live
+            else " Lưu ý: YoloUNO hiện không phản hồi trực tiếp, lệnh có thể thất bại."
+        )
         st.warning(
-            f"Trợ lý đề xuất: **{device} = {'ON' if on else 'OFF'}**. "
-            "Kiểm tra rồi xác nhận."
+            f"Trợ lý đề xuất: **{on_label} {dev_label}** (`{device} = {'ON' if on else 'OFF'}`). "
+            f"Kiểm tra số liệu rồi xác nhận.{offline_note}"
         )
         c1, c2 = st.columns(2)
-        if c1.button("✅ Xác nhận thực thi", key="confirm_action", use_container_width=True):
-            result = yolo.send_cmd(device, on)
-            insert_command("ui", device, on, result)
+        if c1.button(
+            "✅ Xác nhận thực thi",
+            key="confirm_action",
+            type="primary",
+            use_container_width=True,
+        ):
+            cmd_result = yolo_cmd.send_cmd(device, on)
+            insert_command("assistant", device, on, cmd_result)
+            if cmd_result.get("ok"):
+                outcome = f"✅ Đã thực thi thành công: **{on_label} {dev_label}**."
+            else:
+                reason = cmd_result.get("error", "không rõ nguyên nhân")
+                outcome = f"❌ Không gửi được lệnh **{on_label} {dev_label}** (lỗi: `{reason}`)."
+            st.session_state.chat_messages.append({"role": "assistant", "content": outcome})
+            st.session_state.pending_action = None
+            st.rerun()
+        if c2.button("❌ Huỷ", key="cancel_action", use_container_width=True):
             st.session_state.chat_messages.append(
                 {
                     "role": "assistant",
-                    "content": f"Đã gửi lệnh `{device}={'on' if on else 'off'}`: {result}",
+                    "content": f"Đã huỷ đề xuất **{on_label} {dev_label}**.",
                 }
             )
             st.session_state.pending_action = None
             st.rerun()
-        if c2.button("Huỷ", key="cancel_action", use_container_width=True):
-            st.session_state.pending_action = None
-            st.rerun()
+
+    typed_question = st.chat_input(
+        "Hỏi về cách bảo quản hoặc nhờ điều chỉnh quạt/bơm...",
+        disabled=not settings.gemini_configured,
+        key="assistant_chat_input",
+    )
+    question = typed_question or quick_question
+    if question:
+        prior_history = list(st.session_state.chat_messages)
+        st.session_state.chat_messages.append({"role": "user", "content": question})
+        with st.spinner("Đang hỏi trợ lý Gemini..."):
+            result = ask(state, crop, question, settings, chat_history=prior_history)
+        st.session_state.chat_messages.append(
+            {
+                "role": "assistant",
+                "content": result["answer"],
+                "action": result["action"],
+                "error": result["error"],
+            }
+        )
+        st.session_state.pending_action = result["action"]
+        st.rerun()
 
 st.divider()
 with st.expander("Ngưỡng tham chiếu (chỉ hiển thị, không tự điều khiển)"):
