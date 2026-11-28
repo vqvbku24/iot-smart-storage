@@ -1,6 +1,6 @@
 {
   "ruleChain": {
-    "name": "IoT_Storage",
+    "name": "IoT_Storage_safe_v2",
     "type": "CORE",
     "firstRuleNodeId": null,
     "root": false,
@@ -11,8 +11,8 @@
     }
   },
   "metadata": {
-    "version": 17,
-    "firstNodeIndex": 9,
+    "version": 16,
+    "firstNodeIndex": 0,
     "nodes": [
       {
         "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
@@ -27,8 +27,8 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "JS",
-          "jsScript": "if (msgType !== 'POST_TELEMETRY_REQUEST') {\r\n    return ['skip'];\r\n}\r\n\r\nvar routes = [];\r\n\r\nvar isOnline = (msg.node_online === true || msg.node_online === 'true');\r\nvar hasSoil = msg.soil_moisture !== undefined && msg.pump_state !== undefined;\r\nvar hasTemp = msg.temperature !== undefined && msg.fan_state !== undefined;\r\n\r\nvar soil = hasSoil ? Number(msg.soil_moisture) : 0;\r\nvar temp = hasTemp ? Number(msg.temperature) : 0;\r\nvar pumpState = (msg.pump_state === true || msg.pump_state === 'true');\r\nvar fanState = (msg.fan_state === true || msg.fan_state === 'true');\r\nvar isAnomaly = (msg.anomaly === true || msg.anomaly === 'true');\r\nif (isAnomaly) {\r\n    routes.push('Anomaly');\r\n}\r\n// Branch condition logic\r\nif (isOnline && hasSoil && !pumpState && soil < 40)  routes.push('R1');\r\nif (isOnline && hasSoil && pumpState  && soil >= 55) routes.push('R2');\r\nif (hasTemp && !fanState && temp > 32)               routes.push('R3');\r\nif (hasTemp && fanState  && temp <= 30)              routes.push('R4');\r\n\r\nif (routes.length === 0) {\r\n    return ['skip'];\r\n}\r\n\r\nreturn routes;",
-          "tbelScript": "if (msgType != 'POST_TELEMETRY_REQUEST') {\r\n    return ['skip'];\r\n}\r\n\r\nvar routes = [];\r\n\r\nvar online = msg.node_online != undefined && msg.node_online == true;\r\nvar hasSoil = msg.soil_moisture != undefined && msg.pump_state != undefined;\r\nvar hasTemp = msg.temperature != undefined && msg.fan_state != undefined;\r\n\r\nvar soil = hasSoil ? Number(msg.soil_moisture) : 0;\r\nvar temp = hasTemp ? Number(msg.temperature) : 0;\r\n\r\nif (online && hasSoil && msg.pump_state == false && soil < 40) {\r\n    routes.push('R1');\r\n}\r\nif (online && hasSoil && msg.pump_state == true && soil >= 55) {\r\n    routes.push('R2');\r\n}\r\nif (hasTemp && msg.fan_state == false && temp > 32) {\r\n    routes.push('R3');\r\n}\r\nif (hasTemp && msg.fan_state == true && temp <= 30) {\r\n    routes.push('R4');\r\n}\r\n\r\nif (routes.length == 0) {\r\n    return ['skip'];\r\n}\r\n\r\nreturn routes;"
+          "jsScript": "if (msgType !== 'POST_TELEMETRY_REQUEST') return ['skip'];\r\n\r\nvar routes = [];\r\nvar online = (msg.node_online === true || msg.node_online === 'true');\r\nvar pumpOn = (msg.pump_state === true || msg.pump_state === 'true');\r\nvar fanOn = (msg.fan_state === true || msg.fan_state === 'true');\r\n\r\nvar soilPresent = msg.soil_moisture !== undefined && msg.soil_moisture !== null && msg.soil_moisture !== '';\r\nvar tempPresent = msg.temperature !== undefined && msg.temperature !== null && msg.temperature !== '';\r\nvar soil = soilPresent ? Number(msg.soil_moisture) : NaN;\r\nvar temp = tempPresent ? Number(msg.temperature) : NaN;\r\n\r\n// 1. Alarm Check (runs even when Auto mode is disabled)\r\nvar isAnomaly = (msg.anomaly === true || msg.anomaly === 'true' || msg.anomaly === 1 || msg.anomaly === '1');\r\nvar isHighTemp = (tempPresent && isFinite(temp) && temp > 38);\r\n\r\nif (isHighTemp || isAnomaly) {\r\n  routes.push('ALARM');\r\n}\r\n\r\n// 2. Sensor loss: switch off currently active outputs even when Auto is disabled\r\nif (!online) {\r\n  if (pumpOn) routes.push('R2');\r\n  if (fanOn) routes.push('R4');\r\n  return routes.length ? routes : ['skip'];\r\n}\r\n\r\n// 3. Auto-control logic\r\nif (msg.auto_enabled !== true && msg.auto_enabled !== 'true') {\r\n  return routes.length ? routes : ['skip'];\r\n}\r\n\r\nif (soilPresent && isFinite(soil) && soil >= 0 && soil <= 100) {\r\n  if (!pumpOn && (msg.pump_auto_ready === true || msg.pump_auto_ready === 'true') && soil < 40) routes.push('R1');\r\n  if (pumpOn && soil >= 55) routes.push('R2');\r\n}\r\n\r\nif (tempPresent && isFinite(temp) && temp >= -40 && temp <= 80) {\r\n  if (!fanOn && temp > 32) routes.push('R3');\r\n  if (fanOn && temp <= 30) routes.push('R4');\r\n}\r\n\r\nreturn routes.length ? routes : ['skip'];",
+          "tbelScript": "return ['skip'];"
         },
         "additionalInfo": {
           "description": "",
@@ -45,8 +45,8 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "TBEL",
-          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
-          "tbelScript": "return {msg: {method: 'setPump', params: true}, metadata: metadata, msgType: msgType};"
+          "jsScript": "return {msg: {method: 'setPump', params: {value: true, source: 'auto'}}, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setPump', params: {value: true, source: 'auto'}}, metadata: metadata, msgType: msgType};"
         },
         "additionalInfo": {
           "description": "",
@@ -67,8 +67,8 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "TBEL",
-          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
-          "tbelScript": "return {msg: {method: 'setPump', params: false}, metadata: metadata, msgType: msgType};"
+          "jsScript": "return {msg: {method: 'setPump', params: {value: false, source: 'auto'}}, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setPump', params: {value: false, source: 'auto'}}, metadata: metadata, msgType: msgType};"
         },
         "additionalInfo": {
           "description": "",
@@ -89,8 +89,8 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "TBEL",
-          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
-          "tbelScript": "return {msg: {method: 'setFan', params: true}, metadata: metadata, msgType: msgType};"
+          "jsScript": "return {msg: {method: 'setFan', params: {value: true, source: 'auto'}}, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setFan', params: {value: true, source: 'auto'}}, metadata: metadata, msgType: msgType};"
         },
         "additionalInfo": {
           "description": "",
@@ -111,8 +111,8 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "TBEL",
-          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
-          "tbelScript": "return {msg: {method: 'setFan', params: false}, metadata: metadata, msgType: msgType};"
+          "jsScript": "return {msg: {method: 'setFan', params: {value: false, source: 'auto'}}, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {method: 'setFan', params: {value: false, source: 'auto'}}, metadata: metadata, msgType: msgType};"
         },
         "additionalInfo": {
           "description": "",
@@ -201,78 +201,85 @@
         }
       },
       {
-        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
-        "name": "Save",
-        "debugSettings": {
-          "failuresEnabled": false,
-          "allEnabled": false,
-          "allEnabledUntil": 1794320042305
-        },
-        "singletonMode": false,
-        "queueName": null,
-        "configurationVersion": 1,
-        "configuration": {
-          "defaultTTL": 0,
-          "useServerTs": false,
-          "processingSettings": {
-            "type": "ON_EVERY_MESSAGE"
-          }
-        },
-        "additionalInfo": {
-          "description": "",
-          "layoutX": 297,
-          "layoutY": 149
-        }
-      },
-      {
-        "type": "org.thingsboard.rule.engine.mail.TbSendEmailNode",
-        "name": "Send Email",
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Alarm",
         "debugSettings": null,
         "singletonMode": false,
         "queueName": null,
         "configurationVersion": 0,
         "configuration": {
-          "useSystemSmtpSettings": false,
-          "smtpProtocol": "smtp",
-          "smtpHost": "live.smtp.mailtrap.io",
-          "smtpPort": 587,
-          "timeout": 10000,
-          "enableTls": true,
-          "tlsVersion": "TLSv1.2",
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    delete metadata.prevAlarmDetails;\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "alarmDetailsBuildTbel": "return {\r\n  temperature: msg.temperature,\r\n  anomaly: msg.anomaly\r\n};",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "General Alarm",
+          "severity": "CRITICAL",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToOwnerHierarchy": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 866,
+          "layoutY": 511
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rest.TbRestApiCallNode",
+        "name": "Send to Discord",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "restEndpointUrlPattern": "https://discord.com/api/webhooks/1572163286902775898/hR8FCnn38iWPtix5YQCZhmC6vGfnOHhzz7RecjQethwhjIM3Im9Ltrf9aebIeRStUqa7",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": false,
+          "ignoreRequestBody": false,
           "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": null,
           "proxyHost": null,
-          "proxyPort": null,
+          "proxyPort": 0,
           "proxyUser": null,
           "proxyPassword": null,
-          "username": "api",
-          "password": "PASSWORD"
+          "readTimeoutMs": 0,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1089,
-          "layoutY": 615
+          "layoutX": 1540,
+          "layoutY": 508
         }
       },
       {
-        "type": "org.thingsboard.rule.engine.mail.TbMsgToEmailNode",
-        "name": "To Email",
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Discord Payload",
         "debugSettings": null,
         "singletonMode": false,
         "queueName": null,
         "configurationVersion": 0,
         "configuration": {
-          "fromTemplate": "live.smtp.mailtrap.io",
-          "toTemplate": "levinh3105@gmail.com",
-          "ccTemplate": null,
-          "bccTemplate": null,
-          "subjectTemplate": "Device ${deviceType} temperature high",
-          "mailBodyType": "false",
-          "bodyTemplate": "Device ${deviceName} has high temperature $[temperature]"
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "var device = 'IoT Node';\r\nif (msg.containsKey('originatorName') && msg.originatorName != null) {\r\n    device = msg.originatorName;\r\n} else if (metadata.containsKey('deviceName') && metadata.deviceName != null) {\r\n    device = metadata.deviceName;\r\n}\r\n\r\nvar alarmType = 'System Alert';\r\nif (msg.containsKey('type') && msg.type != null) {\r\n    alarmType = msg.type;\r\n}\r\n\r\nvar severity = 'CRITICAL';\r\nif (msg.containsKey('severity') && msg.severity != null) {\r\n    severity = msg.severity;\r\n}\r\n\r\nvar tempText = 'N/A';\r\nvar anomalyText = 'false';\r\n\r\nif (msg.containsKey('details') && msg.details != null) {\r\n    if (msg.details.containsKey('temperature') && msg.details.temperature != null) {\r\n        tempText = msg.details.temperature + ' °C';\r\n    }\r\n    if (msg.details.containsKey('anomaly') && msg.details.anomaly != null) {\r\n        anomalyText = '' + msg.details.anomaly;\r\n    }\r\n}\r\n\r\nvar discordMessage = '🚨 [' + severity + '] ' + '\\n' +\r\n                     '• Device: ' + device + '\\n' +\r\n                     '• Temperature: ' + tempText + '\\n' +\r\n                     '• Anomaly: ' + anomalyText;\r\n\r\nreturn {\r\n    \"msg\": {\r\n        \"content\": discordMessage\r\n    },\r\n    \"metadata\": metadata,\r\n    \"msgType\": msgType\r\n};"
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 737,
-          "layoutY": 614
+          "layoutX": 1191,
+          "layoutY": 515
         }
       }
     ],
@@ -299,8 +306,8 @@
       },
       {
         "fromIndex": 0,
-        "toIndex": 11,
-        "type": "Anomaly"
+        "toIndex": 9,
+        "type": "ALARM"
       },
       {
         "fromIndex": 1,
@@ -324,8 +331,8 @@
       },
       {
         "fromIndex": 9,
-        "toIndex": 0,
-        "type": "Success"
+        "toIndex": 11,
+        "type": "Created"
       },
       {
         "fromIndex": 11,
