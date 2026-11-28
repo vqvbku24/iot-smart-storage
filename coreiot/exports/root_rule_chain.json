@@ -9,7 +9,7 @@
     "additionalInfo": null
   },
   "metadata": {
-    "version": 5,
+    "version": 6,
     "firstNodeIndex": 9,
     "nodes": [
       {
@@ -193,7 +193,7 @@
         "configurationVersion": 1,
         "configuration": {
           "forwardMsgToDefaultRuleChain": false,
-          "ruleChainId": "8e667830-dab2-11f1-9298-f795494fee72"
+          "ruleChainId": "f9413a40-e23d-11f1-8cd8-29dc599bec29"
         },
         "additionalInfo": {
           "description": "",
