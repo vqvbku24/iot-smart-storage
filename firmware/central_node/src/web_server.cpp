@@ -171,6 +171,8 @@ static void handle_state() {
   doc["node_age_s"] = have ? (age_ms / 1000UL) : 0;
   doc["seq"] = have ? pkt.seq : 0;
   doc["fw_version"] = ota_fw_version();
+  doc["ota_state"] = ota_status_str();
+  doc["ota_error"] = ota_error_str_current();
   doc["wifi_rssi"] = wifi_rssi();
   doc["uptime_s"] = millis() / 1000UL;
 
@@ -182,6 +184,11 @@ static void handle_state() {
 
 // POST /api/cmd - skeleton with the core validation in place.
 static void handle_cmd() {
+  if (ota_is_updating()) {
+    server.send(503, "application/json", "{\"ok\":false,\"error\":\"ota_in_progress\"}");
+    return;
+  }
+
   if (!server.hasHeader("X-API-Key") || server.header("X-API-Key") != API_KEY) {
     // TODO(A): constant-time comparison is overkill on a LAN demo, but avoid
     // logging the received key.

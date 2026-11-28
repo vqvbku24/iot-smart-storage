@@ -42,3 +42,10 @@
 #define COREIOT_PORT 1883
 // Token of the `gh-yolo-central` device (used only for OTA + fw_version).
 #define COREIOT_TOKEN_YOLO "replace-with-device-token"
+
+// Must match the CoreIoT firmware package title. This identity is separate
+// from the Python gateway device/token.
+#define OTA_FW_TITLE "central_node"
+#define OTA_MQTT_CHUNK_SIZE 4096U
+#define OTA_CHUNK_TIMEOUT_MS 15000UL
+#define OTA_CHUNK_MAX_RETRIES 3U

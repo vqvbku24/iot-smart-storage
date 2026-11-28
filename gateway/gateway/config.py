@@ -29,6 +29,19 @@ def _env(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 
+def _parse_api_keys(*raw_values: str) -> tuple[str, ...]:
+    """Split comma-separated keys, strip whitespace, and deduplicate in order."""
+    seen: dict[str, None] = {}
+    for raw in raw_values:
+        if not raw:
+            continue
+        for part in str(raw).split(","):
+            key = part.strip()
+            if key and key not in seen:
+                seen[key] = None
+    return tuple(seen.keys())
+
+
 def _env_int(name: str, default: int) -> int:
     raw = _env(name)
     if not raw:
@@ -104,6 +117,7 @@ class Settings:
     yolo_api_key: str = ""
     poll_interval_s: float = 2.0
     gemini_api_key: str = ""
+    gemini_api_keys: tuple[str, ...] = ()
     gemini_model: str = ""
     db_path: Path = DEFAULT_DB_PATH
     anomaly_model_path: Path = DEFAULT_MODEL_PATH
@@ -111,6 +125,8 @@ class Settings:
     data_source: str = "realtime"
     crop_profile: str = "sau_rieng"
     crop_profiles: dict[str, Any] = field(default_factory=dict)
+    auto_enabled: bool = False
+    pump_cooldown_s: int = 180
 
     @classmethod
     def load(
@@ -122,7 +138,7 @@ class Settings:
         """Load .env (if present), thresholds.yaml and crop_profiles.yaml."""
         env_path = Path(env_file) if env_file else DEFAULT_ENV_FILE
         if env_path.exists():
-            load_dotenv(dotenv_path=env_path, override=False)
+            load_dotenv(dotenv_path=env_path, override=True)
         else:
             logger.warning("No .env file at %s, using environment/defaults", env_path)
 
@@ -132,6 +148,7 @@ class Settings:
         crop_profiles = load_crop_profiles(
             Path(crop_profiles_file) if crop_profiles_file else DEFAULT_CROP_PROFILES_FILE
         )
+        all_keys = _parse_api_keys(_env("GEMINI_API_KEY"), _env("GEMINI_API_KEYS"))
 
         return cls(
             coreiot_host=_env("COREIOT_HOST"),
@@ -140,7 +157,8 @@ class Settings:
             yolo_base_url=_env("YOLO_BASE_URL", "http://127.0.0.1:8080"),
             yolo_api_key=_env("YOLO_API_KEY"),
             poll_interval_s=_env_float("POLL_INTERVAL_S", 2.0),
-            gemini_api_key=_env("GEMINI_API_KEY"),
+            gemini_api_key=all_keys[0] if all_keys else "",
+            gemini_api_keys=all_keys,
             gemini_model=_env("GEMINI_MODEL"),
             db_path=_resolve_path(_env("DB_PATH"), DEFAULT_DB_PATH),
             anomaly_model_path=_resolve_path(
@@ -150,6 +168,8 @@ class Settings:
             data_source=_env("DATA_SOURCE", "realtime").lower(),
             crop_profile=_env("CROP_PROFILE", "sau_rieng"),
             crop_profiles=crop_profiles,
+            auto_enabled=_env("AUTO_ENABLED", "false").lower() == "true",
+            pump_cooldown_s=max(180, _env_int("PUMP_COOLDOWN_S", 180)),
         )
 
     @property
@@ -158,5 +178,10 @@ class Settings:
         return bool(self.coreiot_host and self.coreiot_gateway_token)
 
     @property
+    def effective_gemini_api_keys(self) -> tuple[str, ...]:
+        """Deduplicated Gemini API keys from both gemini_api_key and gemini_api_keys."""
+        return _parse_api_keys(self.gemini_api_key, *self.gemini_api_keys)
+
+    @property
     def gemini_configured(self) -> bool:
-        return bool(self.gemini_api_key and self.gemini_model)
+        return bool(self.effective_gemini_api_keys and self.gemini_model)

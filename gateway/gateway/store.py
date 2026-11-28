@@ -185,3 +185,14 @@ def recent_commands(limit: int = 50) -> list[dict[str, Any]]:
         item["on"] = _as_bool(item.get("on"))
         result.append(item)
     return result
+
+
+def last_successful_auto_pump_start_ms() -> int | None:
+    """Persisted cooldown survives a gateway process restart."""
+    with _connect() as conn:
+        row = conn.execute(
+            'SELECT ts FROM commands WHERE source = ? AND device = ? AND "on" = 1 '
+            'AND result = ? ORDER BY ts DESC, id DESC LIMIT 1',
+            ("auto", "pump", "ok"),
+        ).fetchone()
+    return int(row["ts"]) if row else None
