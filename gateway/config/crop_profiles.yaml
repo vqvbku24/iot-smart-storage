@@ -62,3 +62,14 @@ profiles:
     notes: "Bưởi có vỏ dày giữ ẩm tốt, bảo quản thoáng mát 10-15°C có thể giữ được 1-2 tháng."
     source: "Quy trình bảo quản bưởi da xanh sau thu hoạch"
 
+  cay_trong_chau:
+    name: "Cây trồng trong chậu"
+    temp_min: 20.0
+    temp_max: 32.0
+    humidity_min: 45.0
+    humidity_max: 75.0
+    soil_moisture_min: 40.0
+    soil_moisture_max: 65.0
+    notes: "Cây trồng trong chậu tại nhà thích hợp nhiệt độ 20-32°C, giữ độ ẩm đất vừa phải 40-65%, tránh để đất quá khô (<40%) hoặc úng nước kéo dài. Ngưỡng cần điều chỉnh theo từng loại cây và môi trường thực tế."
+    source: "Hồ sơ tham chiếu chăm sóc cây trồng trong chậu tại nhà"
+
