@@ -236,7 +236,7 @@
         "queueName": null,
         "configurationVersion": 3,
         "configuration": {
-          "restEndpointUrlPattern": "https://discord.com/api/webhooks/1572163286902775898/hR8FCnn38iWPtix5YQCZhmC6vGfnOHhzz7RecjQethwhjIM3Im9Ltrf9aebIeRStUqa7",
+          "restEndpointUrlPattern": <YOUR_DISCORD_WEBHOOK_URL>,
           "requestMethod": "POST",
           "useSimpleClientHttpFactory": false,
           "parseToPlainText": false,
